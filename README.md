@@ -84,6 +84,10 @@ Le numéro de build est dérivé automatiquement du numéro d'exécution GitHub 
   **Réglages** (roue dentée). Elles sont programmées pour les 30 jours
   suivants, et reprogrammées à chaque ouverture de l'appli ou changement de
   réglage.
+- **Inviter** (en haut de la carte du défi) : ouvre la feuille de partage
+  d'iOS avec le défi du jour et le lien de l'App Store, pour l'envoyer à une
+  ou plusieurs personnes (Messages, WhatsApp, mail…). Le défi est écrit en
+  entier : on peut le faire même sans l'appli.
 - **Statistiques anonymes (CloudKit)** : « J'ai essayé » et « Pas pour moi »
   déposent un enregistrement anonyme (jour, défi, raison) dans la base
   publique `iCloud.com.cabbry.essayer`. Le compteur « X personnes ont essayé

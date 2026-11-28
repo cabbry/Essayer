@@ -43,6 +43,22 @@ struct ContentView: View {
         isReplaced ? Challenges.replacement(forDay: today) : Challenges.forDay(today)
     }
     private var triedToday: Bool { store.hasAttempted(on: today) }
+
+    /// Le message envoyé avec « Inviter » : d'abord le défi, pour qu'on puisse
+    /// le faire même sans l'appli, puis le lien de l'App Store.
+    private var invitation: String {
+        let text = Challenges.localized(challenge)
+        let call = triedToday
+            ? tr("Je l'ai essayé aujourd'hui. À ton tour ?", "I tried it today. Your turn?")
+            : tr("Je le tente aujourd'hui. Tu le fais avec moi ?", "I'm trying it today. Will you do it with me?")
+        return tr("Mon défi du jour : « \(text) »", "My challenge today: \"\(text)\"")
+            + "\n\n" + call + "\n\n"
+            + tr("Avec l'appli Essayer, on a tous un petit défi chaque jour :",
+                 "With the Essayer app, everyone gets a small challenge each day:")
+            + "\n" + Self.appStoreLink
+    }
+
+    private static let appStoreLink = "https://apps.apple.com/app/id6824663534"
     private var seasonAttempts: Int { store.attempts(inSeasonOf: today).count }
 
     var body: some View {
@@ -148,10 +164,22 @@ struct ContentView: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(isReplaced ? tr("DÉFI DE REMPLACEMENT", "REPLACEMENT CHALLENGE") : tr("DÉFI DU JOUR", "TODAY'S CHALLENGE"))
-                .font(.caption.weight(.semibold))
-                .tracking(1.5)
-                .foregroundStyle(Color.ink.opacity(0.55))
+            HStack(alignment: .firstTextBaseline) {
+                Text(isReplaced ? tr("DÉFI DE REMPLACEMENT", "REPLACEMENT CHALLENGE") : tr("DÉFI DU JOUR", "TODAY'S CHALLENGE"))
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.5)
+                    .foregroundStyle(Color.ink.opacity(0.55))
+                Spacer(minLength: 8)
+                // Inviter d'autres personnes à faire le défi : la feuille de
+                // partage permet d'en choisir plusieurs (Messages, WhatsApp…).
+                ShareLink(item: invitation) {
+                    Label(tr("Inviter", "Invite"), systemImage: "square.and.arrow.up")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.vermilion)
+                }
+                .accessibilityHint(tr("Envoie ce défi à des proches pour le faire ensemble.",
+                                      "Send this challenge to people so you can do it together."))
+            }
 
             Text(Challenges.localized(challenge))
                 .font(.system(.title3, design: .serif))
