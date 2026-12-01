@@ -1,0 +1,106 @@
+DEFINE SCHEMA
+
+    CREATE ROLE Auteur;
+
+    RECORD TYPE Attempt (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        challenge       STRING,
+        day             STRING QUERYABLE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Dislike (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        challenge       STRING,
+        day             STRING,
+        reason          STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE DisabledChallenge (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        challenge       STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE, WRITE TO "Auteur",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE ChallengeText (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        fr              STRING,
+        en              STRING,
+        kind            STRING QUERYABLE,
+        season          STRING QUERYABLE,
+        active          INT64 QUERYABLE,
+        notes           STRING,
+        GRANT READ, CREATE, WRITE TO "Auteur"
+    );
+
+    RECORD TYPE Draft (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        day             STRING QUERYABLE SORTABLE,
+        date            TIMESTAMP QUERYABLE SORTABLE,
+        fr              STRING,
+        en              STRING,
+        replacementFr   STRING,
+        replacementEn   STRING,
+        GRANT READ, CREATE, WRITE TO "Auteur"
+    );
+
+    RECORD TYPE Day (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        day             STRING QUERYABLE SORTABLE,
+        date            TIMESTAMP QUERYABLE SORTABLE,
+        fr              STRING,
+        en              STRING,
+        replacementFr   STRING,
+        replacementEn   STRING,
+        GRANT CREATE, WRITE TO "Auteur",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Users (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        roles           LIST<INT64>,
+        GRANT WRITE TO "_creator",
+        GRANT READ TO "_world"
+    );

@@ -444,7 +444,15 @@ enum Challenges {
         set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: "challenges.disabled") }
     }
 
+    /// Le défi du jour : celui du calendrier publié par les auteurs s'il y en
+    /// a un, sinon celui des listes intégrées.
     static func forDay(_ date: Date, calendar: Calendar = .gregorian) -> String {
+        ChallengeCalendar.day(date, calendar: calendar)?.fr ?? builtIn(forDay: date, calendar: calendar)
+    }
+
+    /// Le défi des listes intégrées : la solution de secours, et la base du
+    /// premier calendrier des auteurs (voir docs/backend.md).
+    static func builtIn(forDay date: Date, calendar: Calendar = .gregorian) -> String {
         let disabled = self.disabled
         let day = calendar.startOfDay(for: date)
         let seasonStart = Season.start(of: day, calendar: calendar)
@@ -470,6 +478,11 @@ enum Challenges {
 
     /// Le défi de remplacement de ce jour, le même pour tout le monde.
     static func replacement(forDay date: Date, calendar: Calendar = .gregorian) -> String {
+        ChallengeCalendar.day(date, calendar: calendar)?.replacementFr
+            ?? builtInReplacement(forDay: date, calendar: calendar)
+    }
+
+    static func builtInReplacement(forDay date: Date, calendar: Calendar = .gregorian) -> String {
         let disabled = self.disabled
         let day = calendar.startOfDay(for: date)
         let reference = calendar.date(from: DateComponents(year: 2026, month: 1, day: 1))!

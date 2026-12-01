@@ -16,6 +16,8 @@ struct ContentView: View {
     @State private var communityCount: Int?
     /// Les défis retirés à distance : les changer redessine le défi du jour.
     @State private var disabledChallenges = Challenges.disabled
+    /// Le calendrier des auteurs (CloudKit) : le changer redessine le défi du jour.
+    @State private var calendarStamp = ChallengeCalendar.stamp
     /// « Pas pour moi » peut aussi venir du bouton de la notification du soir.
     @State private var router = AppRouter.shared
     @State private var showsSettings = false
@@ -91,9 +93,11 @@ struct ContentView: View {
         .task(id: Community.dayKey(today)) {
             await Community.refreshDisabledChallenges()
             disabledChallenges = Challenges.disabled
+            await ChallengeCalendar.refresh()
+            calendarStamp = ChallengeCalendar.stamp
             communityCount = await Community.attemptCount(on: today)
         }
-        .task(id: "\(triedToday)-\(isReplaced)-\(Community.dayKey(today))-\(disabledChallenges.count)") {
+        .task(id: "\(triedToday)-\(isReplaced)-\(Community.dayKey(today))-\(disabledChallenges.count)-\(calendarStamp)") {
             // Pas de demande d'autorisation par-dessus les captures App Store.
             guard ScreenshotScene.current == nil else { return }
             await DailyReminder.refresh(alreadyTriedToday: triedToday)

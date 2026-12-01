@@ -1,0 +1,42 @@
+name: Publication des défis
+
+# Chaque nuit, copie les brouillons des auteurs (Draft) des 10 prochains
+# jours vers le calendrier public (Day) de CloudKit. Voir docs/backend.md.
+
+on:
+  schedule:
+    - cron: "15 1 * * *"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environnement CloudKit"
+        type: choice
+        options: [production, development]
+        default: production
+
+concurrency:
+  group: publish-days
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDKIT_ENVIRONMENT: ${{ inputs.environment || 'production' }}
+      CLOUDKIT_KEY_ID: ${{ (inputs.environment || 'production') == 'production' && secrets.CLOUDKIT_KEY_ID || secrets.CLOUDKIT_DEV_KEY_ID }}
+      CLOUDKIT_PRIVATE_KEY: ${{ (inputs.environment || 'production') == 'production' && secrets.CLOUDKIT_PRIVATE_KEY || secrets.CLOUDKIT_DEV_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Publier les 10 prochains jours
+        run: |
+          if [ -z "$CLOUDKIT_KEY_ID" ] || [ -z "$CLOUDKIT_PRIVATE_KEY" ]; then
+            echo "::warning::Clé serveur CloudKit absente ($CLOUDKIT_ENVIRONMENT) : rien n'est publié."
+            exit 0
+          fi
+          node tools/publish.mjs

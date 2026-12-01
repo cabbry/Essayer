@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Essayer · Auteurs</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="name">Essayer</span>
+      <span class="sub">Auteurs</span>
+      <span id="env" class="env" hidden></span>
+    </div>
+    <div class="account">
+      <div id="sign-out"></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="view-loading" class="view center">
+      <p class="muted">Chargement…</p>
+    </section>
+
+    <section id="view-signed-out" class="view center" hidden>
+      <h1>Le calendrier des défis</h1>
+      <p>Connecte-toi avec ton identifiant Apple pour préparer les défis des jours à venir.</p>
+      <div id="sign-in"></div>
+    </section>
+
+    <section id="view-no-role" class="view center" hidden>
+      <h1>Presque prêt</h1>
+      <p>Ton compte n'a pas encore le rôle « Auteur ». Envoie cet identifiant au responsable de l'appli :</p>
+      <p class="user-id"><code id="user-id"></code> <button id="copy-id" class="ghost" type="button">Copier</button></p>
+      <p class="muted">Une fois le rôle ajouté, recharge la page.</p>
+    </section>
+
+    <section id="view-error" class="view center" hidden>
+      <h1>Oups</h1>
+      <p id="error-text"></p>
+      <button class="primary" type="button" onclick="location.reload()">Recharger</button>
+    </section>
+
+    <section id="view-app" class="view" hidden>
+      <nav class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="calendar" aria-selected="true">Calendrier</button>
+        <button type="button" role="tab" data-tab="catalog" aria-selected="false">Catalogue</button>
+        <button type="button" role="tab" data-tab="stats" aria-selected="false">Statistiques</button>
+        <span class="spacer"></span>
+        <button type="button" id="refresh" class="ghost">Actualiser</button>
+      </nav>
+      <div id="tab-calendar" class="tab"></div>
+      <div id="tab-catalog" class="tab" hidden></div>
+      <div id="tab-stats" class="tab" hidden></div>
+    </section>
+  </main>
+
+  <dialog id="dialog"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="https://cdn.apple-cloudkit.com/ck/2/cloudkit.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

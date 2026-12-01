@@ -95,6 +95,10 @@ Le numéro de build est dérivé automatiquement du numéro d'exécution GitHub 
   jour, créer dans la console CloudKit (Production) un enregistrement
   `DisabledChallenge` dont le champ `challenge` contient le texte exact du
   défi. Le partage se coupe dans les Réglages.
+- **Calendrier des auteurs** : une équipe d'auteurs prépare les défis des
+  jours à venir sur une page web ([authors/](authors/)), et l'appli lit les
+  jours publiés dans CloudKit. Sans jour publié, elle reprend ses listes
+  intégrées. Voir [docs/backend.md](docs/backend.md).
 
 ## Licence
 

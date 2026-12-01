@@ -6,7 +6,9 @@ import Foundation
 extension Challenges {
     static func localized(_ french: String) -> String {
         guard !Lang.isFrench else { return french }
-        return englishByFrench[french] ?? french
+        // Les défis publiés par les auteurs arrivent avec leur traduction, qui
+        // l'emporte (elle peut corriger celle des listes intégrées).
+        return ChallengeCalendar.translations[french] ?? englishByFrench[french] ?? french
     }
 
     private static let englishByFrench: [String: String] = {

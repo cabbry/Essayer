@@ -75,4 +75,26 @@ enum Community {
         }
         Challenges.disabled = Set(texts)
     }
+
+    /// Les jours publiés par les auteurs (enregistrements « Day »), à partir
+    /// d'avant-hier pour couvrir tous les fuseaux horaires. `nil` si CloudKit
+    /// ne répond pas : on garde alors ce qu'on avait.
+    static func publishedDays() async -> [String: PublishedDay]? {
+        guard isEnabled else { return nil }
+        let since = Date.now.addingTimeInterval(-2 * 24 * 3600)
+        let query = CKQuery(recordType: "Day", predicate: NSPredicate(format: "date >= %@", since as NSDate))
+        let keys = ["day", "fr", "en", "replacementFr", "replacementEn"]
+        guard let page = try? await database.records(matching: query, desiredKeys: keys, resultsLimit: 60) else { return nil }
+        var days: [String: PublishedDay] = [:]
+        for (_, result) in page.matchResults {
+            guard let record = try? result.get(),
+                  let day = record["day"] as? String,
+                  let french = record["fr"] as? String else { continue }
+            days[day] = PublishedDay(fr: french,
+                                     en: record["en"] as? String ?? french,
+                                     replacementFr: record["replacementFr"] as? String,
+                                     replacementEn: record["replacementEn"] as? String)
+        }
+        return days
+    }
 }

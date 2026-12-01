@@ -42,9 +42,13 @@ enum DailyReminder {
 
         let now = Date.now
         let today = calendar.startOfDay(for: now)
+        // Avec le calendrier des auteurs, seuls les jours déjà publiés (une
+        // dizaine) ont un défi connu : pas de notification au-delà.
+        let usesCalendar = ChallengeCalendar.isActive
         for offset in 0..<daysAhead {
             if offset == 0 && alreadyTriedToday { continue }
             guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            if usesCalendar && ChallengeCalendar.day(day, calendar: calendar) == nil { continue }
             let challenge = Challenges.current(forDay: day, calendar: calendar)
 
             if morning {
