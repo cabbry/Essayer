@@ -31,6 +31,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # GitHub Pages garde les fichiers 10 minutes en cache : un numéro de
+      # version dans leurs adresses fait prendre la nouvelle version aussitôt.
+      - name: Versionner les fichiers de la page
+        run: |
+          v="${GITHUB_SHA::7}"
+          sed -i -E "s/\"(style\.css|config\.js|app\.js|icon\.png)\"/\"\1?v=$v\"/g" authors/index.html
+          grep -nE "\?v=" authors/index.html
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
