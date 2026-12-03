@@ -241,7 +241,11 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   padding: .8rem 1.25rem; background: var(--surface); border-top: 1px solid var(--line);
 }
 .editor fieldset { border: 0; margin: 0; padding: .5rem 1.25rem; }
-.editor hr { border: 0; border-top: 1px solid var(--line); margin: .75rem 1.25rem .5rem; }
+.editor hr {
+  border: 0; height: 2px; border-radius: 1px;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  margin: 1rem 1.25rem .75rem;
+}
 .editor legend { font-weight: 600; padding: 0; margin-bottom: .4rem; }
 .field { display: block; margin-bottom: .6rem; }
 .field > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: .2rem; }
