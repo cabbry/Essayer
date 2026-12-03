@@ -9,7 +9,14 @@ on:
         default: false
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    # La page des auteurs, les scripts et la doc ne touchent pas l'appli.
+    paths-ignore:
+      - "**.md"
+      - "authors/**"
+      - "tools/**"
+      - "docs/**"
+      - ".github/workflows/authors-page.yml"
+      - ".github/workflows/publish-days.yml"
 
 concurrency:
   group: testflight
