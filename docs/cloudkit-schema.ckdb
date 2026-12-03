@@ -26,9 +26,9 @@ DEFINE SCHEMA
         challenge       STRING,
         day             STRING,
         reason          STRING,
-        GRANT WRITE TO "_creator",
+        GRANT READ, WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
-        GRANT READ TO "_world"
+        GRANT READ TO "Auteur"
     );
 
     RECORD TYPE DisabledChallenge (
@@ -109,6 +109,18 @@ DEFINE SCHEMA
         GRANT READ, WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ, WRITE TO "Auteur"
+    );
+
+    RECORD TYPE AuthorGrant (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        userRecordName  STRING,
+        confirmedAt     TIMESTAMP,
+        GRANT READ, CREATE, WRITE TO "Auteur"
     );
 
     RECORD TYPE Users (

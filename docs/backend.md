@@ -12,9 +12,11 @@ peuvent écrire que si on leur a donné le rôle « Auteur ».
 | `ChallengeText` | Le catalogue : `fr`, `en`, `kind` (`general`, `season`, `replacement`), `season` (`spring`…), `active` (0/1), `notes` | Auteur | Auteur |
 | `Draft` | Le calendrier en préparation, un enregistrement par jour (nom `draft-2026-12-24`) : `day`, `fr`, `en`, `replacementFr`, `replacementEn` | Auteur | Auteur |
 | `Day` | Le calendrier publié, un enregistrement par jour (nom `day-2026-12-24`), mêmes champs que `Draft` | Tout le monde | Auteur (publication de la nuit, ou la page pour un jour déjà public) |
-| `Attempt`, `Dislike` | Les statistiques anonymes (déjà en place) | Tout le monde | Utilisateurs iCloud (création) |
+| `Attempt` | Les essais anonymes (le compteur « X personnes ont essayé ») | Tout le monde | Utilisateurs iCloud (création) |
+| `Dislike` | Les « Pas pour moi » anonymes (l'appli ne les lit pas) | Auteur, et chacun les siens | Utilisateurs iCloud (création) |
 | `DisabledChallenge` | Défis retirés (ancien mécanisme, gardé pour la 1.0 et le mode secours) | Tout le monde | Auteur |
 | `Author` | Demandes d'accès et liste des auteurs, une fiche par compte (nom `author-<identifiant>`) : `userRecordName`, `name`, `message`, `status` (`pending`, `active`, `removed`), `activeSince`, `lastSeen` | Auteur, et chacun sa fiche | Chacun sa fiche ; Auteur (refus, retrait de la liste) |
+| `AuthorGrant` | La preuve du rôle, une fiche par auteur (nom `grant-<identifiant>`) : `userRecordName`, `confirmedAt` | Auteur | Auteur |
 
 Le texte français reste l'identifiant d'un défi (dans `Attempt`, `Dislike` et
 l'historique sur l'iPhone). Un `Day` recopie les textes au moment de la
@@ -104,10 +106,10 @@ défaut).
 
 | Rôle | Droits |
 |---|---|
-| `_world` | Lecture : `Day`, `Attempt`, `Dislike`, `DisabledChallenge` |
+| `_world` | Lecture : `Day`, `Attempt`, `DisabledChallenge` |
 | `_icloud` | Création : `Attempt`, `Dislike`, `Author` (plus `DisabledChallenge`) |
-| `_creator` | Lecture et écriture de sa propre fiche `Author` |
-| `Auteur` | Lecture, création, écriture : `ChallengeText`, `Draft` ; lecture et écriture : `Author` ; lecture du reste |
+| `_creator` | Lecture et écriture de ses propres fiches `Author`, `Dislike` |
+| `Auteur` | Lecture, création, écriture : `ChallengeText`, `Draft`, `AuthorGrant` ; lecture et écriture : `Author` ; lecture du reste |
 
 ### Ajouter un auteur
 
@@ -123,13 +125,21 @@ tout le reste :
 3. À sa connexion suivante, la page voit qu'elle a le rôle et la passe dans la
    liste des auteurs.
 
-Pour retirer l'accès : même lien, décocher « Auteur », « Save ». À la
-connexion suivante, la personne passe dans « Accès retirés » et peut
-redemander l'accès.
+Pour retirer l'accès : même lien, décocher « Auteur », « Save », puis
+« Retirer l'accès » dans la page. La personne passe dans « Accès retirés » et
+peut redemander l'accès.
 
-La liste se tient à jour d'elle-même : chaque compte note sa fiche à chaque
-connexion (`active` s'il a le rôle, `removed` s'il l'a perdu). Un auteur
-ajouté directement dans la console n'apparaît qu'après sa prochaine connexion.
+La liste se tient à jour d'elle-même, et on ne peut pas la falsifier :
+
+- N'importe quel compte iCloud peut créer une fiche `Author` : elle ne prouve
+  rien. Une fiche créée par un autre compte que celui qu'elle décrit est
+  rangée dans « Fiches suspectes », à supprimer.
+- À chaque connexion d'un compte qui a le rôle, la page écrit sa fiche
+  `AuthorGrant` (« Rôle vérifié le … »). Seul un compte qui a le rôle peut
+  écrire ce type : seuls les comptes qui en ont une sont listés comme auteurs.
+  Un compte qui se déclare auteur sans en avoir est signalé comme suspect.
+- Un auteur ajouté directement dans la console n'apparaît qu'après sa
+  prochaine connexion.
 
 ## Le démarrage
 

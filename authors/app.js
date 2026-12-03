@@ -159,6 +159,7 @@
     catalogSearch: '',
     stats: null,
     authors: null,       // Author (demandes d'accès et auteurs), null si illisible
+    grants: new Map(),   // identifiant → AuthorGrant (preuve du rôle)
     userId: '',          // identifiant CloudKit du compte connecté
   };
 
@@ -703,15 +704,22 @@
   // --- Auteurs
   //
   // Le vrai droit, c'est le rôle « Auteur » de CloudKit, qui ne se donne que
-  // dans la console. Les fiches Author (une par compte, « author-<identifiant> »)
-  // servent à le gérer : chacun y dépose sa demande (status « pending »), et la
-  // page note elle-même, à chaque connexion, si le compte a le rôle
-  // (« active ») ou l'a perdu (« removed »).
+  // dans la console. Deux types de fiches servent à le gérer :
+  //
+  // - Author (« author-<identifiant> ») : écrite par le compte lui-même (nom,
+  //   message, état « pending », « active » ou « removed »). N'importe quel
+  //   compte iCloud peut en créer une : elle ne prouve rien, et une fiche créée
+  //   par un autre compte que celui qu'elle décrit est signalée.
+  // - AuthorGrant (« grant-<identifiant> ») : seuls les comptes qui ont le
+  //   rôle peuvent l'écrire. La page l'écrit à chaque connexion d'un auteur :
+  //   c'est la preuve qu'il avait le rôle à cette date.
 
   const authorRecordName = (userId) => `author-${userId}`;
+  const grantRecordName = (userId) => `grant-${userId}`;
   const nowField = () => ({ value: Date.now(), type: 'TIMESTAMP' });
   const millis = (record, name) => record?.fields?.[name]?.value || 0;
   const modified = (record) => record?.modified?.timestamp || record?.created?.timestamp || 0;
+  const creatorOf = (record) => record?.created?.userRecordName || '';
   const fmtDate = (ms) => (ms ? new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
   const consoleLink = (userId) => {
     const id = encodeURIComponent(userId);
@@ -719,9 +727,17 @@
       + `/environments/${env.toUpperCase()}/records?database=public&zone=_defaultZone&using=fetchRecords&recordNames=${id}&recordName=${id}`;
   };
 
+  /** La fiche Author a été créée par le compte qu'elle décrit. */
+  const isGenuine = (record) => {
+    const creator = creatorOf(record);
+    return Boolean(creator) && record.recordName === authorRecordName(creator) && val(record, 'userRecordName') === creator;
+  };
+
   async function loadAuthors() {
     try {
-      state.authors = await queryAll('Author');
+      const [authors, grants] = await Promise.all([queryAll('Author'), queryAll('AuthorGrant')]);
+      state.authors = authors;
+      state.grants = new Map(grants.map((r) => [val(r, 'userRecordName'), r]));
     } catch (e) {
       console.warn('Author', e);
       state.authors = null;
@@ -729,10 +745,39 @@
     updateAuthorsBadge();
   }
 
+  /**
+   * Range les comptes : demandes, auteurs (validés par une AuthorGrant), accès
+   * retirés, et fiches suspectes.
+   */
+  function classifyAuthors() {
+    const groups = { pending: [], active: [], removed: [], suspect: [] };
+    const described = new Set();
+    for (const record of state.authors ?? []) {
+      const userId = val(record, 'userRecordName');
+      if (!isGenuine(record)) {
+        groups.suspect.push({ record, userId, reason: `Fiche créée par un autre compte (${creatorOf(record) || 'inconnu'}) que celui qu'elle décrit.` });
+        continue;
+      }
+      described.add(userId);
+      const grant = state.grants.get(userId);
+      const status = val(record, 'status');
+      if (status === 'removed') groups.removed.push({ record, grant, userId });
+      else if (status === 'pending') groups.pending.push({ record, grant, userId });
+      else if (grant) groups.active.push({ record, grant, userId });
+      else groups.suspect.push({ record, userId, reason: 'Se déclare auteur, mais son rôle n\'a jamais été vérifié.' });
+    }
+    // Une validation dont la fiche Author a disparu : l'auteur reste listé.
+    for (const [userId, grant] of state.grants) {
+      if (!described.has(userId)) groups.active.push({ record: null, grant, userId });
+    }
+    return groups;
+  }
+
   function updateAuthorsBadge() {
-    const pending = (state.authors ?? []).filter((r) => val(r, 'status') === 'pending').length;
-    $('#authors-badge').textContent = pending;
-    $('#authors-badge').hidden = !pending;
+    const groups = classifyAuthors();
+    const count = groups.pending.length + groups.suspect.length;
+    $('#authors-badge').textContent = count;
+    $('#authors-badge').hidden = !count;
   }
 
   // Une requête CloudKit ne voit une fiche créée ou supprimée qu'après
@@ -742,8 +787,18 @@
     updateAuthorsBadge();
   }
 
-  function dropAuthor(record) {
-    state.authors = (state.authors ?? []).filter((r) => r.recordName !== record.recordName);
+  function dropAuthor(recordName) {
+    state.authors = (state.authors ?? []).filter((r) => r.recordName !== recordName);
+    updateAuthorsBadge();
+  }
+
+  function keepGrant(record) {
+    state.grants.set(val(record, 'userRecordName'), record);
+    updateAuthorsBadge();
+  }
+
+  function dropGrant(userId) {
+    state.grants.delete(userId);
     updateAuthorsBadge();
   }
 
@@ -757,18 +812,27 @@
     return response.records[0] ?? null;
   }
 
-  /** Crée ou réécrit la fiche Author du compte connecté ; `undefined` efface un champ. */
-  async function saveOwnAuthor(existing, changes) {
-    const fields = { ...(existing?.fields ?? {}), userRecordName: { value: state.userId }, lastSeen: nowField(), ...changes };
+  /** Crée ou réécrit une fiche Author ; `undefined` efface un champ. */
+  async function saveAuthor(userId, existing, changes) {
+    const fields = { ...(existing?.fields ?? {}), userRecordName: { value: userId }, ...changes };
     for (const [name, value] of Object.entries(fields)) if (value === undefined) delete fields[name];
     const { records, errors } = await commit((batch) =>
-      batch.forceReplace({ recordName: authorRecordName(state.userId), recordType: 'Author', fields }));
+      batch.forceReplace({ recordName: authorRecordName(userId), recordType: 'Author', fields }));
     if (errors.length) throw errors[0];
     return records[0];
   }
 
-  /** Le compte a le rôle : sa fiche passe (ou reste) « active ». */
+  const saveOwnAuthor = (existing, changes) => saveAuthor(state.userId, existing, { lastSeen: nowField(), ...changes });
+
+  /** Le compte connecté a le rôle : il le prouve (AuthorGrant) et passe « active ». */
   async function notePresence() {
+    const { records, errors } = await commit((batch) => batch.forceReplace({
+      recordName: grantRecordName(state.userId), recordType: 'AuthorGrant',
+      fields: { userRecordName: { value: state.userId }, confirmedAt: nowField() },
+    }));
+    if (errors.length) throw errors[0];
+    keepGrant(records[0]);
+
     const own = await fetchOwnAuthor();
     const changes = { status: { value: 'active' } };
     if (val(own, 'status') !== 'active') changes.activeSince = nowField();
@@ -819,90 +883,128 @@
       renderRequest(saved);
       toast('Demande envoyée.');
     } catch (e) {
-      toast(describe(e), true);
+      toast(errorCode(e) === 'ACCESS_DENIED'
+        ? "Impossible d'enregistrer ta demande : une fiche à ton nom existe déjà, créée par un autre compte. Préviens le responsable."
+        : describe(e), true);
     } finally {
       button.disabled = false;
     }
+  }
+
+  /** Bouton à confirmer par un second clic. */
+  function confirmButton(label, action) {
+    const button = el('button', {
+      class: 'ghost small danger', type: 'button',
+      onclick: async () => {
+        if (!button.dataset.armed) { button.dataset.armed = '1'; button.textContent = `${label} : confirmer ?`; return; }
+        button.disabled = true;
+        try {
+          await action();
+        } catch (e) {
+          button.disabled = false;
+          toast(describe(e), true);
+        }
+      },
+    }, label);
+    return button;
+  }
+
+  /** Supprime des fiches (Author et/ou AuthorGrant) par leur nom. */
+  async function deleteRecords(names) {
+    const { errors } = await commit((batch) => names.reduce((b, recordName) => b.forceDelete({ recordName }), batch));
+    if (errors.length) throw errors[0];
   }
 
   function renderAuthors() {
     const root = $('#tab-authors');
     if (state.authors === null) {
       root.replaceChildren(el('p', { class: 'notice warn' },
-        "La liste des auteurs n'a pas pu être chargée (type « Author » absent du schéma CloudKit ?)."));
+        "La liste des auteurs n'a pas pu être chargée (types « Author » ou « AuthorGrant » absents du schéma CloudKit ?)."));
       return;
     }
-    const byStatus = (status) => state.authors.filter((r) => val(r, 'status') === status);
-    const byName = (a, b) => (val(a, 'name') || '~').localeCompare(val(b, 'name') || '~', 'fr');
-    const pending = byStatus('pending').sort((a, b) => modified(b) - modified(a));
-    const active = byStatus('active').sort(byName);
-    const removed = byStatus('removed').sort(byName);
-    const own = state.authors.find((r) => val(r, 'userRecordName') === state.userId);
-    const userId = (r) => val(r, 'userRecordName');
+    const groups = classifyAuthors();
+    const nameOf = (item) => val(item.record, 'name');
+    const byName = (a, b) => (nameOf(a) || '~').localeCompare(nameOf(b) || '~', 'fr');
+    groups.pending.sort((a, b) => modified(b.record) - modified(a.record));
+    groups.active.sort(byName);
+    groups.removed.sort(byName);
+    const ownAuthor = (state.authors ?? []).find((r) => r.recordName === authorRecordName(state.userId) && isGenuine(r));
 
-    const openButton = (r) => el('a', { class: 'ghost small', href: consoleLink(userId(r)), target: '_blank', rel: 'noopener' }, 'Ouvrir dans la console');
-    const copyButton = (r) => el('button', {
+    const refresh = (message) => { renderAuthors(); toast(message); };
+    const openButton = (item) => el('a', {
+      class: 'ghost small', href: consoleLink(item.userId), target: '_blank', rel: 'noopener',
+    }, 'Ouvrir dans la console');
+    const copyButton = (item) => el('button', {
       class: 'ghost small', type: 'button',
-      onclick: async () => { await navigator.clipboard.writeText(userId(r)); toast('Identifiant copié.'); },
+      onclick: async () => { await navigator.clipboard.writeText(item.userId); toast('Identifiant copié.'); },
     }, "Copier l'identifiant");
-    const deleteButton = (r, label, done) => {
-      const button = el('button', {
-        class: 'ghost small danger', type: 'button',
-        onclick: async () => {
-          if (!button.dataset.armed) { button.dataset.armed = '1'; button.textContent = `${label} : confirmer ?`; return; }
-          button.disabled = true;
-          try {
-            const { errors } = await commit((batch) => batch.forceDelete(r));
-            if (errors.length) throw errors[0];
-            dropAuthor(r);
-            renderAuthors();
-            toast(done);
-          } catch (e) {
-            button.disabled = false;
-            toast(describe(e), true);
-          }
-        },
-      }, label);
-      return button;
-    };
-    const person = (r, meta, actions) => el('li', { class: 'person' },
+    const refuseButton = (item) => confirmButton('Refuser', async () => {
+      await deleteRecords([item.record.recordName]);
+      dropAuthor(item.record.recordName);
+      refresh('Demande refusée.');
+    });
+    const revokeButton = (item) => confirmButton("Retirer l'accès", async () => {
+      await deleteRecords([grantRecordName(item.userId)]);
+      dropGrant(item.userId);
+      if (item.record) keepAuthor(await saveAuthor(item.userId, item.record, { status: { value: 'removed' } }));
+      renderAuthors();
+      toast("Retiré de la liste. Décoche aussi « Auteur » dans la console, sinon l'accès reviendra à sa prochaine connexion.", true);
+    });
+    const forgetButton = (item, label) => confirmButton(label, async () => {
+      const names = [item.record?.recordName, state.grants.has(item.userId) && isGenuine(item.record) ? grantRecordName(item.userId) : null].filter(Boolean);
+      await deleteRecords(names);
+      if (item.record) dropAuthor(item.record.recordName);
+      if (names.includes(grantRecordName(item.userId))) dropGrant(item.userId);
+      refresh('Supprimé de la liste.');
+    });
+
+    const person = (item, meta, actions, extra = '') => el('li', { class: 'person' },
       el('div', { class: 'person-head' },
-        el('strong', {}, val(r, 'name') || 'Sans nom'),
-        r === own ? el('span', { class: 'chip accent' }, 'toi') : '',
-        el('code', {}, userId(r))),
-      val(r, 'message') && val(r, 'status') === 'pending' ? el('p', { class: 'person-message' }, val(r, 'message')) : '',
+        el('strong', {}, nameOf(item) || (item.record ? 'Sans nom' : 'Fiche disparue')),
+        item.userId === state.userId && !groups.suspect.includes(item) ? el('span', { class: 'chip accent' }, 'toi') : '',
+        el('code', {}, item.userId)),
+      extra,
       el('div', { class: 'meta' }, meta),
       actions.length ? el('div', { class: 'actions' }, actions) : '');
 
     const children = [];
-    if (own && !val(own, 'name')) children.push(ownNameForm(own));
+    if (ownAuthor && !val(ownAuthor, 'name')) children.push(ownNameForm(ownAuthor));
 
-    children.push(el('h3', {}, `Demandes d'accès (${pending.length})`));
-    if (pending.length) {
+    if (groups.suspect.length) {
+      children.push(el('h3', {}, `Fiches suspectes (${groups.suspect.length})`),
+        el('p', { class: 'hint' }, "Ces fiches ne donnent aucun accès (seul le rôle « Auteur » le fait), mais elles ne sont pas fiables : supprime-les."),
+        el('ul', { class: 'people' }, groups.suspect.map((item) => person(item, item.reason,
+          [forgetButton(item, 'Supprimer')]))));
+    }
+
+    children.push(el('h3', {}, `Demandes d'accès (${groups.pending.length})`));
+    if (groups.pending.length) {
       children.push(
         el('p', { class: 'hint' }, "Pour accepter : « Ouvrir dans la console », puis dans « Security Roles », coche « Auteur » et clique sur « Save ». "
           + 'La personne passe dans la liste des auteurs à sa prochaine connexion.'),
-        el('ul', { class: 'people' }, pending.map((r) => person(r, `Demande du ${fmtDate(modified(r))}`,
-          [openButton(r), copyButton(r), deleteButton(r, 'Refuser', 'Demande refusée.')]))));
+        el('ul', { class: 'people' }, groups.pending.map((item) => person(item, `Demande du ${fmtDate(modified(item.record))}`,
+          [openButton(item), copyButton(item), refuseButton(item)],
+          val(item.record, 'message') ? el('p', { class: 'person-message' }, val(item.record, 'message')) : ''))));
     } else {
       children.push(el('p', { class: 'muted' }, 'Aucune demande en attente.'));
     }
 
-    children.push(el('h3', {}, `Auteurs (${active.length})`),
-      el('p', { class: 'hint' }, "Pour retirer l'accès : « Ouvrir dans la console », décoche « Auteur » et clique sur « Save »."),
-      el('ul', { class: 'people' }, active.map((r) => person(r,
-        `Auteur depuis le ${fmtDate(millis(r, 'activeSince'))} · dernière connexion le ${fmtDate(millis(r, 'lastSeen'))}`,
-        r === own ? [] : [openButton(r)]))));
+    children.push(el('h3', {}, `Auteurs (${groups.active.length})`),
+      el('p', { class: 'hint' }, "Pour retirer l'accès : « Ouvrir dans la console », décoche « Auteur » et clique sur « Save », puis « Retirer l'accès » ici."),
+      el('ul', { class: 'people' }, groups.active.map((item) => person(item,
+        `Rôle vérifié le ${fmtDate(millis(item.grant, 'confirmedAt'))}`
+          + (millis(item.record, 'activeSince') ? ` · auteur depuis le ${fmtDate(millis(item.record, 'activeSince'))}` : ''),
+        item.userId === state.userId ? [] : [openButton(item), revokeButton(item)]))));
 
-    if (removed.length) {
-      children.push(el('h3', {}, `Accès retirés (${removed.length})`),
-        el('ul', { class: 'people' }, removed.map((r) => person(r, `Accès retiré, constaté le ${fmtDate(millis(r, 'lastSeen'))}`,
-          [deleteButton(r, 'Supprimer de la liste', 'Supprimé de la liste.')]))));
+    if (groups.removed.length) {
+      children.push(el('h3', {}, `Accès retirés (${groups.removed.length})`),
+        el('ul', { class: 'people' }, groups.removed.map((item) => person(item, `Accès retiré, constaté le ${fmtDate(millis(item.record, 'lastSeen') || modified(item.record))}`,
+          [forgetButton(item, 'Supprimer de la liste')]))));
     }
 
     children.push(el('p', { class: 'muted small' },
-      "Un compte qui a le rôle « Auteur » s'inscrit lui-même dans la liste à chaque connexion : "
-      + "un auteur ajouté directement dans la console n'apparaît qu'après sa prochaine connexion."));
+      "« Rôle vérifié » : date de la dernière connexion de l'auteur avec le rôle. Seul un compte qui a le rôle peut l'écrire. "
+      + "Un auteur ajouté dans la console n'apparaît qu'après sa prochaine connexion."));
     root.replaceChildren(...children);
   }
 
