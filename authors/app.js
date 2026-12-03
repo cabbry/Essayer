@@ -726,9 +726,25 @@
       console.warn('Author', e);
       state.authors = null;
     }
+    updateAuthorsBadge();
+  }
+
+  function updateAuthorsBadge() {
     const pending = (state.authors ?? []).filter((r) => val(r, 'status') === 'pending').length;
     $('#authors-badge').textContent = pending;
     $('#authors-badge').hidden = !pending;
+  }
+
+  // Une requête CloudKit ne voit une fiche créée ou supprimée qu'après
+  // quelques secondes : après une écriture, on corrige la liste nous-mêmes.
+  function keepAuthor(record) {
+    state.authors = [...(state.authors ?? []).filter((r) => r.recordName !== record.recordName), record];
+    updateAuthorsBadge();
+  }
+
+  function dropAuthor(record) {
+    state.authors = (state.authors ?? []).filter((r) => r.recordName !== record.recordName);
+    updateAuthorsBadge();
   }
 
   /** La fiche Author du compte connecté, ou null. */
@@ -756,8 +772,7 @@
     const own = await fetchOwnAuthor();
     const changes = { status: { value: 'active' } };
     if (val(own, 'status') !== 'active') changes.activeSince = nowField();
-    await saveOwnAuthor(own, changes);
-    await loadAuthors();
+    keepAuthor(await saveOwnAuthor(own, changes));
     if (state.tab === 'authors') renderAuthors();
   }
 
@@ -839,7 +854,7 @@
           try {
             const { errors } = await commit((batch) => batch.forceDelete(r));
             if (errors.length) throw errors[0];
-            await loadAuthors();
+            dropAuthor(r);
             renderAuthors();
             toast(done);
           } catch (e) {
@@ -899,8 +914,7 @@
         event.preventDefault();
         if (!input.value.trim()) return;
         try {
-          await saveOwnAuthor(own, { name: { value: input.value.trim() } });
-          await loadAuthors();
+          keepAuthor(await saveOwnAuthor(own, { name: { value: input.value.trim() } }));
           renderAuthors();
           toast('Nom enregistré.');
         } catch (e) {
