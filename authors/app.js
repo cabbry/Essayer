@@ -267,7 +267,7 @@
         ? el('p', { class: 'notice warn' },
           `${missing.length} jour(s) sans défi dans les 60 prochains jours, le premier le ${fmtDay(missing[0], { weekday: 'long', day: 'numeric', month: 'long' })}. `,
           "Ces jours-là, l'appli reprend ses listes intégrées.")
-        : null,
+        : '',
       list,
     );
   }
