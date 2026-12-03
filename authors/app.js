@@ -158,6 +158,8 @@
     catalogFilter: 'all',
     catalogSearch: '',
     stats: null,
+    authors: null,       // Author (demandes d'accès et auteurs), null si illisible
+    userId: '',          // identifiant CloudKit du compte connecté
   };
 
   async function loadAll() {
@@ -175,6 +177,7 @@
     state.days = new Map(days.map((r) => [val(r, 'day'), r]));
     state.catalog = catalog;
     reindex();
+    await loadAuthors();
   }
 
   function reindex() {
@@ -230,14 +233,15 @@
     for (const button of document.querySelectorAll('[role=tab]')) {
       button.setAttribute('aria-selected', String(button.dataset.tab === tab));
     }
-    for (const name of ['calendar', 'catalog', 'stats']) $(`#tab-${name}`).hidden = name !== tab;
+    for (const name of ['calendar', 'catalog', 'stats', 'authors']) $(`#tab-${name}`).hidden = name !== tab;
     render();
   }
 
   function render() {
     if (state.tab === 'calendar') renderCalendar();
     else if (state.tab === 'catalog') renderCatalog();
-    else renderStats();
+    else if (state.tab === 'stats') renderStats();
+    else renderAuthors();
   }
 
   // --- Calendrier
@@ -696,20 +700,234 @@
     );
   }
 
+  // --- Auteurs
+  //
+  // Le vrai droit, c'est le rôle « Auteur » de CloudKit, qui ne se donne que
+  // dans la console. Les fiches Author (une par compte, « author-<identifiant> »)
+  // servent à le gérer : chacun y dépose sa demande (status « pending »), et la
+  // page note elle-même, à chaque connexion, si le compte a le rôle
+  // (« active ») ou l'a perdu (« removed »).
+
+  const authorRecordName = (userId) => `author-${userId}`;
+  const nowField = () => ({ value: Date.now(), type: 'TIMESTAMP' });
+  const millis = (record, name) => record?.fields?.[name]?.value || 0;
+  const modified = (record) => record?.modified?.timestamp || record?.created?.timestamp || 0;
+  const fmtDate = (ms) => (ms ? new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+  const consoleLink = (userId) => {
+    const id = encodeURIComponent(userId);
+    return `https://icloud.developer.apple.com/dashboard/database/teams/${config.team}/containers/${config.container}`
+      + `/environments/${env.toUpperCase()}/records?database=public&zone=_defaultZone&using=fetchRecords&recordNames=${id}&recordName=${id}`;
+  };
+
+  async function loadAuthors() {
+    try {
+      state.authors = await queryAll('Author');
+    } catch (e) {
+      console.warn('Author', e);
+      state.authors = null;
+    }
+    const pending = (state.authors ?? []).filter((r) => val(r, 'status') === 'pending').length;
+    $('#authors-badge').textContent = pending;
+    $('#authors-badge').hidden = !pending;
+  }
+
+  /** La fiche Author du compte connecté, ou null. */
+  async function fetchOwnAuthor() {
+    const response = await db.fetchRecords([authorRecordName(state.userId)]);
+    if (response.hasErrors) {
+      if (errorCode(response.errors[0]) === 'NOT_FOUND') return null;
+      throw response.errors[0];
+    }
+    return response.records[0] ?? null;
+  }
+
+  /** Crée ou réécrit la fiche Author du compte connecté ; `undefined` efface un champ. */
+  async function saveOwnAuthor(existing, changes) {
+    const fields = { ...(existing?.fields ?? {}), userRecordName: { value: state.userId }, lastSeen: nowField(), ...changes };
+    for (const [name, value] of Object.entries(fields)) if (value === undefined) delete fields[name];
+    const { records, errors } = await commit((batch) =>
+      batch.forceReplace({ recordName: authorRecordName(state.userId), recordType: 'Author', fields }));
+    if (errors.length) throw errors[0];
+    return records[0];
+  }
+
+  /** Le compte a le rôle : sa fiche passe (ou reste) « active ». */
+  async function notePresence() {
+    const own = await fetchOwnAuthor();
+    const changes = { status: { value: 'active' } };
+    if (val(own, 'status') !== 'active') changes.activeSince = nowField();
+    await saveOwnAuthor(own, changes);
+    await loadAuthors();
+    if (state.tab === 'authors') renderAuthors();
+  }
+
+  /** Écran d'un compte sans le rôle : sa demande d'accès. */
+  async function showNoRole() {
+    show('no-role');
+    let own = null;
+    try {
+      own = await fetchOwnAuthor();
+      // Il avait le rôle à sa dernière connexion : on le lui a retiré depuis.
+      if (val(own, 'status') === 'active') own = await saveOwnAuthor(own, { status: { value: 'removed' } });
+    } catch (e) {
+      console.warn('Author', e);
+    }
+    renderRequest(own);
+  }
+
+  function renderRequest(own) {
+    const status = val(own, 'status');
+    $('#request-name').value = val(own, 'name');
+    $('#request-message').value = val(own, 'message');
+    $('#request-status').textContent =
+      status === 'pending'
+        ? `Ta demande d'accès est envoyée (le ${fmtDate(modified(own))}). Le responsable doit encore la valider ; tu peux la compléter ci-dessous.`
+        : status === 'removed'
+          ? "Ton accès d'auteur a été retiré. Tu peux le redemander :"
+          : "Ton compte n'est pas encore autorisé à préparer les défis. Demande l'accès au responsable de l'appli :";
+    $('#request-send').textContent = status === 'pending' ? 'Mettre à jour ma demande' : "Demander l'accès";
+  }
+
+  async function sendRequest(event) {
+    event.preventDefault();
+    const name = $('#request-name').value.trim();
+    if (!name) return;
+    const button = $('#request-send');
+    button.disabled = true;
+    try {
+      const own = await fetchOwnAuthor();
+      const saved = await saveOwnAuthor(own, {
+        status: { value: 'pending' },
+        name: { value: name },
+        message: str($('#request-message').value),
+      });
+      renderRequest(saved);
+      toast('Demande envoyée.');
+    } catch (e) {
+      toast(describe(e), true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function renderAuthors() {
+    const root = $('#tab-authors');
+    if (state.authors === null) {
+      root.replaceChildren(el('p', { class: 'notice warn' },
+        "La liste des auteurs n'a pas pu être chargée (type « Author » absent du schéma CloudKit ?)."));
+      return;
+    }
+    const byStatus = (status) => state.authors.filter((r) => val(r, 'status') === status);
+    const byName = (a, b) => (val(a, 'name') || '~').localeCompare(val(b, 'name') || '~', 'fr');
+    const pending = byStatus('pending').sort((a, b) => modified(b) - modified(a));
+    const active = byStatus('active').sort(byName);
+    const removed = byStatus('removed').sort(byName);
+    const own = state.authors.find((r) => val(r, 'userRecordName') === state.userId);
+    const userId = (r) => val(r, 'userRecordName');
+
+    const openButton = (r) => el('a', { class: 'ghost small', href: consoleLink(userId(r)), target: '_blank', rel: 'noopener' }, 'Ouvrir dans la console');
+    const copyButton = (r) => el('button', {
+      class: 'ghost small', type: 'button',
+      onclick: async () => { await navigator.clipboard.writeText(userId(r)); toast('Identifiant copié.'); },
+    }, "Copier l'identifiant");
+    const deleteButton = (r, label, done) => {
+      const button = el('button', {
+        class: 'ghost small danger', type: 'button',
+        onclick: async () => {
+          if (!button.dataset.armed) { button.dataset.armed = '1'; button.textContent = `${label} : confirmer ?`; return; }
+          button.disabled = true;
+          try {
+            const { errors } = await commit((batch) => batch.forceDelete(r));
+            if (errors.length) throw errors[0];
+            await loadAuthors();
+            renderAuthors();
+            toast(done);
+          } catch (e) {
+            button.disabled = false;
+            toast(describe(e), true);
+          }
+        },
+      }, label);
+      return button;
+    };
+    const person = (r, meta, actions) => el('li', { class: 'person' },
+      el('div', { class: 'person-head' },
+        el('strong', {}, val(r, 'name') || 'Sans nom'),
+        r === own ? el('span', { class: 'chip accent' }, 'toi') : '',
+        el('code', {}, userId(r))),
+      val(r, 'message') && val(r, 'status') === 'pending' ? el('p', { class: 'person-message' }, val(r, 'message')) : '',
+      el('div', { class: 'meta' }, meta),
+      actions.length ? el('div', { class: 'actions' }, actions) : '');
+
+    const children = [];
+    if (own && !val(own, 'name')) children.push(ownNameForm(own));
+
+    children.push(el('h3', {}, `Demandes d'accès (${pending.length})`));
+    if (pending.length) {
+      children.push(
+        el('p', { class: 'hint' }, "Pour accepter : « Ouvrir dans la console », puis dans « Security Roles », coche « Auteur » et clique sur « Save ». "
+          + 'La personne passe dans la liste des auteurs à sa prochaine connexion.'),
+        el('ul', { class: 'people' }, pending.map((r) => person(r, `Demande du ${fmtDate(modified(r))}`,
+          [openButton(r), copyButton(r), deleteButton(r, 'Refuser', 'Demande refusée.')]))));
+    } else {
+      children.push(el('p', { class: 'muted' }, 'Aucune demande en attente.'));
+    }
+
+    children.push(el('h3', {}, `Auteurs (${active.length})`),
+      el('p', { class: 'hint' }, "Pour retirer l'accès : « Ouvrir dans la console », décoche « Auteur » et clique sur « Save »."),
+      el('ul', { class: 'people' }, active.map((r) => person(r,
+        `Auteur depuis le ${fmtDate(millis(r, 'activeSince'))} · dernière connexion le ${fmtDate(millis(r, 'lastSeen'))}`,
+        r === own ? [] : [openButton(r)]))));
+
+    if (removed.length) {
+      children.push(el('h3', {}, `Accès retirés (${removed.length})`),
+        el('ul', { class: 'people' }, removed.map((r) => person(r, `Accès retiré, constaté le ${fmtDate(millis(r, 'lastSeen'))}`,
+          [deleteButton(r, 'Supprimer de la liste', 'Supprimé de la liste.')]))));
+    }
+
+    children.push(el('p', { class: 'muted small' },
+      "Un compte qui a le rôle « Auteur » s'inscrit lui-même dans la liste à chaque connexion : "
+      + "un auteur ajouté directement dans la console n'apparaît qu'après sa prochaine connexion."));
+    root.replaceChildren(...children);
+  }
+
+  function ownNameForm(own) {
+    const input = el('input', { type: 'text', maxlength: 80, placeholder: 'Ton nom', autocomplete: 'name' });
+    return el('form', {
+      class: 'notice info inline-form',
+      onsubmit: async (event) => {
+        event.preventDefault();
+        if (!input.value.trim()) return;
+        try {
+          await saveOwnAuthor(own, { name: { value: input.value.trim() } });
+          await loadAuthors();
+          renderAuthors();
+          toast('Nom enregistré.');
+        } catch (e) {
+          toast(describe(e), true);
+        }
+      },
+    }, el('span', {}, 'Indique ton nom, pour que les autres auteurs sachent qui tu es :'), input,
+    el('button', { class: 'primary', type: 'submit' }, 'Enregistrer'));
+  }
+
   // --- Connexion
 
   async function signedIn(user) {
+    state.userId = user.userRecordName;
     $('#user-id').textContent = user.userRecordName;
     container.whenUserSignsOut().then(signedOut);
     show('loading');
     try {
       await loadAll();
-      show('app');
-      render();
     } catch (e) {
-      if (errorCode(e) === 'ACCESS_DENIED') show('no-role');
+      if (errorCode(e) === 'ACCESS_DENIED') showNoRole().catch(fatal);
       else fatal(e);
+      return;
     }
+    show('app');
+    render();
+    notePresence().catch((e) => console.warn('Author', e));
   }
 
   function signedOut() {
@@ -730,6 +948,7 @@
       toast(describe(e), true);
     }
   });
+  $('#request-form').addEventListener('submit', sendRequest);
   $('#copy-id').addEventListener('click', async () => {
     await navigator.clipboard.writeText($('#user-id').textContent);
     toast('Identifiant copié.');

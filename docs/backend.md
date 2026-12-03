@@ -14,6 +14,7 @@ peuvent écrire que si on leur a donné le rôle « Auteur ».
 | `Day` | Le calendrier publié, un enregistrement par jour (nom `day-2026-12-24`), mêmes champs que `Draft` | Tout le monde | Auteur (publication de la nuit, ou la page pour un jour déjà public) |
 | `Attempt`, `Dislike` | Les statistiques anonymes (déjà en place) | Tout le monde | Utilisateurs iCloud (création) |
 | `DisabledChallenge` | Défis retirés (ancien mécanisme, gardé pour la 1.0 et le mode secours) | Tout le monde | Auteur |
+| `Author` | Demandes d'accès et liste des auteurs, une fiche par compte (nom `author-<identifiant>`) : `userRecordName`, `name`, `message`, `status` (`pending`, `active`, `removed`), `activeSince`, `lastSeen` | Auteur, et chacun sa fiche | Chacun sa fiche ; Auteur (refus, retrait de la liste) |
 
 Le texte français reste l'identifiant d'un défi (dans `Attempt`, `Dislike` et
 l'historique sur l'iPhone). Un `Day` recopie les textes au moment de la
@@ -44,8 +45,10 @@ publié sur https://cabbry.github.io/Essayer/ par le workflow
   demain).
 - **Statistiques** : essais et « Pas pour moi » des 30 derniers jours, défis
   les plus essayés et les plus écartés.
-- Un compte sans le rôle « Auteur » voit son identifiant CloudKit, à envoyer
-  au responsable.
+- **Auteurs** : les demandes d'accès en attente (avec une pastille sur
+  l'onglet), les auteurs et les accès retirés. Voir « Ajouter un auteur ».
+- Un compte sans le rôle « Auteur » voit un formulaire de demande d'accès
+  (nom, message) et son identifiant CloudKit.
 
 Les enregistrements se font avec le `recordChangeTag` : si deux auteurs
 modifient le même jour, le second est prévenu au lieu d'écraser le premier.
@@ -102,12 +105,31 @@ défaut).
 | Rôle | Droits |
 |---|---|
 | `_world` | Lecture : `Day`, `Attempt`, `Dislike`, `DisabledChallenge` |
-| `_icloud` | Création : `Attempt`, `Dislike` (plus `DisabledChallenge`) |
-| `Auteur` | Lecture, création, écriture : `ChallengeText`, `Draft` ; lecture du reste |
+| `_icloud` | Création : `Attempt`, `Dislike`, `Author` (plus `DisabledChallenge`) |
+| `_creator` | Lecture et écriture de sa propre fiche `Author` |
+| `Auteur` | Lecture, création, écriture : `ChallengeText`, `Draft` ; lecture et écriture : `Author` ; lecture du reste |
 
-Pour ajouter un auteur : il se connecte une fois sur la page, qui lui affiche
-son identifiant CloudKit ; dans la console CloudKit (Records → base publique →
-type `Users`), on ouvre sa fiche et on lui ajoute le rôle « Auteur ».
+### Ajouter un auteur
+
+Le droit lui-même, c'est le rôle « Auteur », et il ne se donne que dans la
+console CloudKit (Apple ne permet pas de le faire par l'API). La page sert à
+tout le reste :
+
+1. La personne se connecte sur la page avec son compte Apple, saisit son nom
+   et un mot, et clique sur « Demander l'accès ».
+2. Dans l'onglet « Auteurs », la demande apparaît. « Ouvrir dans la console »
+   ouvre directement sa fiche `Users` : dans « Security Roles », cocher
+   « Auteur », puis « Save ». « Refuser » supprime la demande.
+3. À sa connexion suivante, la page voit qu'elle a le rôle et la passe dans la
+   liste des auteurs.
+
+Pour retirer l'accès : même lien, décocher « Auteur », « Save ». À la
+connexion suivante, la personne passe dans « Accès retirés » et peut
+redemander l'accès.
+
+La liste se tient à jour d'elle-même : chaque compte note sa fiche à chaque
+connexion (`active` s'il a le rôle, `removed` s'il l'a perdu). Un auteur
+ajouté directement dans la console n'apparaît qu'après sa prochaine connexion.
 
 ## Le démarrage
 

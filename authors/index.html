@@ -35,9 +35,15 @@
 
     <section id="view-no-role" class="view center" hidden>
       <h1>Presque prêt</h1>
-      <p>Ton compte n'a pas encore le rôle « Auteur ». Envoie cet identifiant au responsable de l'appli :</p>
+      <p id="request-status">Ton compte n'est pas encore autorisé à préparer les défis. Demande l'accès au responsable de l'appli :</p>
+      <form id="request-form" class="request-form">
+        <label class="field"><span>Ton nom</span><input id="request-name" type="text" required maxlength="80" autocomplete="name"></label>
+        <label class="field"><span>Un mot pour le responsable (facultatif)</span><textarea id="request-message" rows="3" maxlength="500"></textarea></label>
+        <button id="request-send" class="primary" type="submit">Demander l'accès</button>
+      </form>
+      <p class="muted">Ton identifiant CloudKit :</p>
       <p class="user-id"><code id="user-id"></code> <button id="copy-id" class="ghost" type="button">Copier</button></p>
-      <p class="muted">Une fois le rôle ajouté, recharge la page.</p>
+      <p class="muted">Une fois l'accès accordé, recharge la page.</p>
     </section>
 
     <section id="view-error" class="view center" hidden>
@@ -51,12 +57,14 @@
         <button type="button" role="tab" data-tab="calendar" aria-selected="true">Calendrier</button>
         <button type="button" role="tab" data-tab="catalog" aria-selected="false">Catalogue</button>
         <button type="button" role="tab" data-tab="stats" aria-selected="false">Statistiques</button>
+        <button type="button" role="tab" data-tab="authors" aria-selected="false">Auteurs <span id="authors-badge" class="badge" hidden></span></button>
         <span class="spacer"></span>
         <button type="button" id="refresh" class="ghost">Actualiser</button>
       </nav>
       <div id="tab-calendar" class="tab"></div>
       <div id="tab-catalog" class="tab" hidden></div>
       <div id="tab-stats" class="tab" hidden></div>
+      <div id="tab-authors" class="tab" hidden></div>
     </section>
   </main>
 
