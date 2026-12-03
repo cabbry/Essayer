@@ -391,6 +391,7 @@
           kinds: ['general', 'season'], season: seasonOf(key), exceptDay: key,
           onPick: (r) => { inputs.fr.value = val(r, 'fr'); inputs.en.value = val(r, 'en'); },
         })),
+      el('hr'),
       el('fieldset', {},
         el('legend', {}, 'Défi de remplacement'),
         el('p', { class: 'hint' }, "Proposé à qui ne peut pas faire le défi du jour (« Pas applicable »). Il doit convenir à tout le monde."),
