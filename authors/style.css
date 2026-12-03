@@ -106,6 +106,8 @@ main { max-width: 920px; margin: 0 auto; padding: 1.25rem 1rem 4rem; }
 .view.center { text-align: center; padding-top: 12vh; }
 .view.center p { max-width: 34rem; margin: .5rem auto; }
 #sign-in { margin-top: 1.5rem; display: flex; justify-content: center; }
+/* Le bouton d'Apple place son dessin en supposant un texte aligné à gauche. */
+#sign-in > div, #sign-out > div { text-align: left; }
 .user-id { display: flex; gap: .5rem; align-items: center; justify-content: center; flex-wrap: wrap; }
 .user-id code { background: var(--surface-2); padding: .4rem .6rem; border-radius: 8px; word-break: break-all; }
 
