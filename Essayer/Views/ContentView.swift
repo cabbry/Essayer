@@ -22,7 +22,7 @@ struct ContentView: View {
     @State private var router = AppRouter.shared
     @State private var showsSettings = false
     /// Le jour où « Pas pour moi » a été envoyé, pour ne le proposer qu'une fois.
-    @AppStorage("dislikedDay") private var dislikedDay = ""
+    @AppStorage(DailyReminder.dislikedDayKey) private var dislikedDay = ""
     /// Le jour où le défi a été déclaré « Pas applicable » : le défi de
     /// remplacement prend sa place jusqu'au soir.
     @AppStorage(Challenges.replacedDayKey) private var replacedDay = ""
@@ -97,7 +97,7 @@ struct ContentView: View {
             calendarStamp = ChallengeCalendar.stamp
             communityCount = await Community.attemptCount(on: today)
         }
-        .task(id: "\(triedToday)-\(isReplaced)-\(Community.dayKey(today))-\(disabledChallenges.count)-\(calendarStamp)") {
+        .task(id: "\(triedToday)-\(isReplaced)-\(dislikedDay)-\(Community.dayKey(today))-\(disabledChallenges.count)-\(calendarStamp)") {
             // Pas de demande d'autorisation par-dessus les captures App Store.
             guard ScreenshotScene.current == nil else { return }
             await DailyReminder.refresh(alreadyTriedToday: triedToday)

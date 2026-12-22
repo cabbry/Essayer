@@ -8,12 +8,14 @@ import UserNotifications
 /// Le texte change tous les jours : on programme donc les notifications jour
 /// par jour pour les semaines à venir, et on recommence à chaque ouverture de
 /// l'appli ou changement de réglage. Le jour où l'essai est fait, on ne
-/// dérange plus.
+/// dérange plus ; le jour d'un « Pas pour moi », on ne relance pas le soir.
 enum DailyReminder {
     static let eveningCategory = "EVENING_CHECKIN"
     static let triedAction = "TRIED"
     static let dislikeAction = "DISLIKE"
     static let challengeKey = "challenge"
+    /// Le jour où « Pas pour moi » a été envoyé (`Community.dayKey`).
+    static let dislikedDayKey = "dislikedDay"
 
     /// iOS garde au plus 64 notifications en attente : 2 par jour sur 30 jours.
     private static let daysAhead = 30
@@ -45,6 +47,7 @@ enum DailyReminder {
         // Avec le calendrier des auteurs, seuls les jours déjà publiés (une
         // dizaine) ont un défi connu : pas de notification au-delà.
         let usesCalendar = ChallengeCalendar.isActive
+        let dislikedToday = UserDefaults.standard.string(forKey: dislikedDayKey) == Community.dayKey(today, calendar: calendar)
         for offset in 0..<daysAhead {
             if offset == 0 && alreadyTriedToday { continue }
             guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
@@ -56,7 +59,7 @@ enum DailyReminder {
                                body: Challenges.localized(challenge), category: nil, challenge: challenge,
                                now: now, center: center, calendar: calendar)
             }
-            if evening {
+            if evening && !(offset == 0 && dislikedToday) {
                 await schedule(on: day, minutes: ReminderSettings.eveningMinutes, title: tr("Alors, tu as essayé ?", "So, did you try?"),
                                body: Challenges.localized(challenge), category: eveningCategory, challenge: challenge,
                                now: now, center: center, calendar: calendar)
